@@ -58,6 +58,12 @@ export interface Proposal extends OrderSummary {
   items: readonly OrderItem[]
 }
 
+export function processingStatus(processed: number, total: number, invoiceIssued: boolean) {
+  if (processed === 0) return 'received'
+  if (processed === total) return 'complete'
+  return invoiceIssued ? 'partial' : 'matching'
+}
+
 export function summarizeItems(items: readonly OrderItem[]): OrderSummary {
   let processedCount = 0
   let totalKopecks = 0

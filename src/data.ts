@@ -1,50 +1,47 @@
-import source from '../materials/order.json'
-import invoiceUrl from '../materials/invoice-demo.pdf?url'
-import { payerSchema, summarizeItems, type OrderItem } from '../shared/order'
+import { useEffect, useState } from 'react'
+import { orderResponseSchema, type OrderResponse, type ScenarioId } from '../shared/api'
 
-function readItem(item: (typeof source.items)[number]): OrderItem {
-  if (
-    item.status === 'matched' &&
-    item.supplierName !== null &&
-    item.supplierSku !== null &&
-    item.unitPriceKopecks !== null &&
-    item.lineTotalKopecks !== null
-  ) {
-    return { ...item, status: 'matched' }
-  }
-  if (
-    item.status === 'pending' &&
-    item.supplierName === null &&
-    item.supplierSku === null &&
-    item.unitPriceKopecks === null &&
-    item.lineTotalKopecks === null &&
-    item.shippingEta === null
-  ) {
-    return { ...item, status: 'pending' }
-  }
+export const orderNumber = '853933'
 
-  throw new Error(`Данные предложения не соответствуют статусу позиции № ${item.id}`)
+async function fetchOrder(id: ScenarioId, signal: AbortSignal) {
+  const response = await fetch(`/api/orders/${orderNumber}?scenario=${id}`, { signal })
+  if (!response.ok) throw new Error('Не удалось получить заявку')
+  const order = orderResponseSchema.parse(await response.json())
+  if (order.number !== orderNumber || order.scenario !== id) {
+    throw new Error('Ответ не соответствует запрошенной заявке')
+  }
+  return order
 }
 
-function readOrder() {
-  const { currency, paymentStatus } = source
-  if (currency !== 'RUB' || (paymentStatus !== 'unpaid' && paymentStatus !== 'paid')) {
-    throw new Error('Неизвестная валюта или статус оплаты заявки')
-  }
-
-  const items = source.items.map(readItem)
-  const summary = summarizeItems(items)
-  if (
-    summary.totalCount !== source.totalCount ||
-    summary.processedCount !== source.processedCount ||
-    summary.totalKopecks !== source.totalKopecks
-  ) {
-    throw new Error('Итоговые данные заявки не совпадают с расчётом по позициям')
-  }
-
-  // Vite добавляет PDF в сборку и формирует путь относительно места публикации.
-  const invoice = { ...source.invoice, url: invoiceUrl }
-  return { ...source, ...summary, payer: payerSchema.parse(source.payer), items, currency, paymentStatus, invoice }
+interface OrderState {
+  id: ScenarioId
+  phase: 'loading' | 'ready' | 'error'
+  data: OrderResponse | null
 }
 
-export const order = readOrder()
+export function useOrder() {
+  const [state, setState] = useState<OrderState>({ id: 'partial', phase: 'loading', data: null })
+
+  useEffect(() => {
+    if (state.phase !== 'loading') return
+    const controller = new AbortController()
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)])
+
+    function finish(next: OrderState) {
+      // Даже ответ, пришедший одновременно с новым выбором, не должен менять экран.
+      if (!controller.signal.aborted) setState(current => current === state ? next : current)
+    }
+
+    fetchOrder(state.id, signal)
+      .then(data => finish({ id: state.id, phase: 'ready', data }))
+      .catch(() => finish({ ...state, phase: 'error' }))
+
+    return () => controller.abort()
+  }, [state])
+
+  function load(id: ScenarioId) {
+    setState(current => ({ id, phase: 'loading', data: current.data }))
+  }
+
+  return { ...state, load }
+}

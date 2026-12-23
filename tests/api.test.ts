@@ -1,5 +1,5 @@
 import { once } from 'node:events'
-import { readFileSync, readdirSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import type { Server } from 'node:http'
 import { drizzle } from 'drizzle-orm/d1'
 import { afterAll, beforeAll, expect, test } from 'vitest'
@@ -7,9 +7,10 @@ import { createLocalD1 } from '../scripts/local-d1'
 import { readFixture } from '../scripts/fixture'
 import { seed } from '../scripts/seed'
 import { createApi } from '../server/api'
-import { processingStatus } from '../server/orders'
+import { processingStatus } from '../shared/order'
 import { invoices, orders, orderItems, payers } from '../server/schema'
 import { apiErrorSchema, orderResponseSchema } from '../shared/api'
+import { prepareTestDatabase } from './database'
 
 const pdf = readFileSync('materials/invoice-demo.pdf')
 const fixture = readFixture()
@@ -18,14 +19,7 @@ let server: Server
 let url: string
 
 beforeAll(async () => {
-  const d1 = await runtime.getD1Database('DB')
-  for (const file of readdirSync('migrations').filter(name => name.endsWith('.sql')).sort()) {
-    const sql = readFileSync(`migrations/${file}`, 'utf8')
-    const statements = sql.split(';').map(part => part.trim()).filter(Boolean)
-    await d1.batch(statements.map(statement => d1.prepare(statement)))
-  }
-  const db = drizzle(d1)
-  await seed(db)
+  const db = await prepareTestDatabase(runtime)
   await seed(db)
   server = createApi(db, pdf).listen(0, '127.0.0.1')
   await once(server, 'listening')

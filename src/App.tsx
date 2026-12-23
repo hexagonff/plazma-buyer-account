@@ -1,19 +1,20 @@
 import { useState } from 'react'
-import { ArrowUp, Printer } from 'lucide-react'
+import { ArrowUp, CircleAlert, LoaderCircle, Printer, RefreshCw } from 'lucide-react'
+import type { ScenarioId } from '../shared/api'
 import mark from './assets/mark.svg'
-import { order } from './data'
+import { orderNumber, useOrder } from './data'
 import { DemoSwitch } from './DemoSwitch'
 import { OrderOverview } from './OrderOverview'
 import { CopyButton, PayerDetails } from './PayerDetails'
 import { Positions, type Filters } from './Positions'
-import { initialScenario, type Scenario } from './scenarios'
 
 export function App() {
-  const [scenario, setScenario] = useState<Scenario>(initialScenario)
+  const { id, phase, data, load } = useOrder()
+  const order = phase === 'ready' ? data : null
   const [filters, setFilters] = useState<Filters>({ status: 'all', query: '' })
 
-  function changeScenario(next: Scenario) {
-    setScenario(next)
+  function changeScenario(next: ScenarioId) {
+    load(next)
     setFilters({ status: 'all', query: '' })
   }
 
@@ -26,20 +27,28 @@ export function App() {
             Плазма
           </div>
           <span className="area-title">Кабинет покупателя</span>
-          <PayerDetails payer={order.payer} />
+          {order && <PayerDetails payer={order.payer} />}
         </div>
       </header>
 
       <main className="wrap">
         <div className="order-heading">
-          <h1>Заявка №&nbsp;{order.number}</h1>
-          <CopyButton text={order.number} label="Скопировать номер заявки" iconOnly />
-          <DemoSwitch current={scenario} onChange={changeScenario} />
+          <h1>Заявка №&nbsp;{orderNumber}</h1>
+          <CopyButton text={orderNumber} label="Скопировать номер заявки" iconOnly />
+          {data && (
+            <DemoSwitch
+              current={id}
+              scenarios={data.scenarios}
+              totalCount={data.totalCount}
+              onChange={changeScenario}
+            />
+          )}
           <button
             type="button"
             className="button print-button"
             aria-label="Распечатать заявку"
             title="Распечатать всю заявку"
+            disabled={!order}
             onClick={() => window.print()}
           >
             <Printer size={18} />
@@ -47,11 +56,28 @@ export function App() {
           </button>
         </div>
 
-        <OrderOverview
-          scenario={scenario}
-          onShowItems={status => setFilters({ status, query: '' })}
-        />
-        <Positions proposal={scenario.proposal} filters={filters} onChange={setFilters} />
+        {phase === 'loading' && (
+          <div className="order-message" role="status">
+            <LoaderCircle aria-hidden="true" size={28} />
+            Загружаем заявку…
+          </div>
+        )}
+        {phase === 'error' && (
+          <div className="order-message">
+            <CircleAlert aria-hidden="true" size={30} />
+            <div role="alert"><h2>Не удалось загрузить заявку</h2></div>
+            <p>Проверьте подключение к интернету или попробуйте ещё раз через минуту.</p>
+            <button type="button" className="button" onClick={() => load(id)}>
+              <RefreshCw size={16} aria-hidden="true" /> Повторить
+            </button>
+          </div>
+        )}
+        {order && (
+          <>
+            <OrderOverview order={order} onShowItems={status => setFilters({ status, query: '' })} />
+            <Positions proposal={order} filters={filters} onChange={setFilters} />
+          </>
+        )}
       </main>
       <footer className="wrap page-footer">
         <span>Учебная заявка. Данные вымышлены.</span>

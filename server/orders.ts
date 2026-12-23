@@ -1,14 +1,8 @@
 import { eq } from 'drizzle-orm'
 import type { DrizzleD1Database } from 'drizzle-orm/d1'
 import { invoicePath, scenarioSchema, type OrderResponse, type ScenarioId } from '../shared/api'
-import { invoiceSchema, itemSchema, payerSchema, summarizeItems, type OrderItem } from '../shared/order'
+import { invoiceSchema, itemSchema, payerSchema, processingStatus, summarizeItems, type OrderItem } from '../shared/order'
 import { invoices, orderItems, orders, payers } from './schema'
-
-export function processingStatus(processed: number, total: number, invoiceIssued: boolean) {
-  if (processed === 0) return 'received'
-  if (processed === total) return 'complete'
-  return invoiceIssued ? 'partial' : 'matching'
-}
 
 function isVisible(item: OrderItem, scenario: ScenarioId) {
   return item.status === 'matched' &&

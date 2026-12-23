@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { invoiceSchema, itemSchema, payerSchema, paymentSchema, summarizeItems } from './order'
+import { invoiceSchema, itemSchema, payerSchema, paymentSchema, processingStatus, summarizeItems } from './order'
 
 export const healthResponseSchema = z.strictObject({
   status: z.literal('ok'),
@@ -38,7 +38,10 @@ export const orderResponseSchema = z.strictObject({
   const { scenarios, scenario, invoice, paymentStatus } = order
   if ((invoice === null) !== (paymentStatus === null)) return false
   if (invoice && (scenario !== 'partial' || invoice.url !== invoicePath(order.number))) return false
+  if (order.processingStatus !== processingStatus(order.processedCount, order.totalCount, Boolean(invoice))) return false
+  if (new Set(order.items.map(item => item.id)).size !== order.items.length) return false
   if (new Set(scenarios.map(option => option.id)).size !== scenarios.length) return false
+  if (scenarios.some(option => option.processedCount > order.totalCount)) return false
   if (scenarios.find(option => option.id === scenario)?.processedCount !== order.processedCount) return false
   try {
     const summary = summarizeItems(order.items)

@@ -2,22 +2,23 @@ import { Check, Download, FileClock } from 'lucide-react'
 import fitting from './assets/fitting.svg'
 import { formatMoney, priceScope } from './format'
 import type { OrderItem } from '../shared/order'
-import { scenarios, type Scenario } from './scenarios'
+import type { OrderResponse } from '../shared/api'
+import { processingSteps, statusTitles } from './scenarios'
 
 interface OverviewProps {
-  scenario: Scenario
+  order: OrderResponse
   onShowItems: (status: OrderItem['status']) => void
 }
 
-const steps = [...scenarios, { id: 'complete', title: 'Подбор завершён' }]
+const steps = processingSteps.map(id => ({ id, title: statusTitles[id] }))
 
-function CurrentStep({ scenario, onShowItems }: OverviewProps) {
-  const { items, processedCount, totalCount } = scenario.proposal
+function CurrentStep({ order, onShowItems }: OverviewProps) {
+  const { items, processedCount, totalCount } = order
   const pending = items.find(item => item.status === 'pending')
 
   return (
     <>
-      <h2>{scenario.title}</h2>
+      <h2>{statusTitles[order.processingStatus]}</h2>
       <div className="progress">
         <span className="segments" aria-hidden="true">
           {items.map((item, index) => (
@@ -27,17 +28,18 @@ function CurrentStep({ scenario, onShowItems }: OverviewProps) {
         <span>Подобрано <strong>{processedCount} из {totalCount}</strong> позиций</span>
       </div>
       <p className="next-step">
-        {scenario.id === 'received' && 'Проверим заявку и начнём подбор.'}
-        {scenario.id === 'matching' && (
+        {order.processingStatus === 'received' && 'Проверим заявку и начнём подбор.'}
+        {order.processingStatus === 'matching' && (
           <>Можно изучить <a href="#positions" onClick={() => onShowItems('matched')}>первые предложения</a>.</>
         )}
-        {scenario.id === 'partial' && pending && (
+        {order.processingStatus === 'partial' && pending && (
           <>Подбираем{' '}
             <a href="#positions" onClick={() => onShowItems('pending')}>
               {pending.clientName.charAt(0).toLowerCase() + pending.clientName.slice(1)}
             </a>.
           </>
         )}
+        {order.processingStatus === 'complete' && 'Все позиции подобраны.'}
         <br />
         От вас пока ничего не требуется.
       </p>
@@ -45,8 +47,8 @@ function CurrentStep({ scenario, onShowItems }: OverviewProps) {
   )
 }
 
-function Processing({ scenario, onShowItems }: OverviewProps) {
-  const currentIndex = steps.findIndex(step => step.id === scenario.id)
+function Processing({ order, onShowItems }: OverviewProps) {
+  const currentIndex = steps.findIndex(step => step.id === order.processingStatus)
   return (
     <div className="processing">
       <img className="blueprint" src={fitting} alt="" />
@@ -62,7 +64,7 @@ function Processing({ scenario, onShowItems }: OverviewProps) {
             >
               <span className="marker" aria-hidden="true">{done && <Check size={13} />}</span>
               {active ? (
-                <CurrentStep scenario={scenario} onShowItems={onShowItems} />
+                <CurrentStep order={order} onShowItems={onShowItems} />
               ) : (
                 <>
                   {done && <span className="visually-hidden">Пройдено. </span>}
@@ -82,10 +84,11 @@ const estimateNotes = {
   received: 'Сумма появится, когда подберём первый товар.',
   matching: 'Сумма может измениться после подбора остальных позиций.',
   partial: 'Сумма может измениться после подбора последней позиции.',
+  complete: 'В сумму входят все позиции заявки.',
 }
 
-function Estimate({ scenario }: { scenario: Scenario }) {
-  const { totalKopecks, processedCount, invoice, paymentStatus } = scenario.proposal
+function Estimate({ order }: { order: OrderResponse }) {
+  const { totalKopecks, processedCount, invoice, paymentStatus } = order
   return (
     <div className="estimate">
       <h2>Предварительная сумма</h2>
@@ -96,7 +99,7 @@ function Estimate({ scenario }: { scenario: Scenario }) {
           <strong>{formatMoney(totalKopecks)}</strong> {priceScope(processedCount)}
         </p>
       )}
-      <p className="estimate-note">{estimateNotes[scenario.id]}</p>
+      <p className="estimate-note">{estimateNotes[order.processingStatus]}</p>
 
       {invoice ? (
         <div className="invoice">
@@ -114,7 +117,7 @@ function Estimate({ scenario }: { scenario: Scenario }) {
         <div className="invoice invoice-waiting">
           <FileClock size={23} />
           <div>
-            <h3>{scenario.id === 'received' ? 'Счёт ещё не выставлен' : 'Готовим счёт'}</h3>
+            <h3>{order.processingStatus === 'received' ? 'Счёт ещё не выставлен' : 'Готовим счёт'}</h3>
             <p>Когда счёт будет готов, его можно будет скачать здесь.</p>
           </div>
         </div>
@@ -123,13 +126,13 @@ function Estimate({ scenario }: { scenario: Scenario }) {
   )
 }
 
-export function OrderOverview({ scenario, onShowItems }: OverviewProps) {
+export function OrderOverview({ order, onShowItems }: OverviewProps) {
   return (
     <section className="overview" aria-label="Сводка по заявке">
-      <Processing scenario={scenario} onShowItems={onShowItems} />
-      <Estimate scenario={scenario} />
+      <Processing order={order} onShowItems={onShowItems} />
+      <Estimate order={order} />
       <span className="visually-hidden" role="status">
-        {scenario.title}. Подобрано {scenario.proposal.processedCount} из {scenario.proposal.totalCount} позиций.
+        {statusTitles[order.processingStatus]}. Подобрано {order.processedCount} из {order.totalCount} позиций.
       </span>
     </section>
   )

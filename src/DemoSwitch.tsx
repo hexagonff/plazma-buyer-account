@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown, SlidersHorizontal } from 'lucide-react'
-import { scenarios, type Scenario } from './scenarios'
+import type { OrderResponse, ScenarioId } from '../shared/api'
+import { statusTitles } from './scenarios'
 
 interface DemoSwitchProps {
-  current: Scenario
-  onChange: (scenario: Scenario) => void
+  current: ScenarioId
+  scenarios: OrderResponse['scenarios']
+  totalCount: number
+  onChange: (scenario: ScenarioId) => void
 }
 
-export function DemoSwitch({ current, onChange }: DemoSwitchProps) {
+export function DemoSwitch({ current, scenarios, totalCount, onChange }: DemoSwitchProps) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -56,19 +59,19 @@ export function DemoSwitch({ current, onChange }: DemoSwitchProps) {
           <button
             type="button"
             key={scenario.id}
-            aria-pressed={scenario.id === current.id}
+            aria-pressed={scenario.id === current}
             onClick={() => {
-              if (scenario.id !== current.id) onChange(scenario)
+              if (scenario.id !== current) onChange(scenario.id)
               close()
             }}
           >
             <span>
-              {scenario.title}
+              {statusTitles[scenario.id]}
               <span className="demo-count">
-                Подобрано {scenario.proposal.processedCount} из {scenario.proposal.totalCount}
+                Подобрано {scenario.processedCount} из {totalCount}
               </span>
             </span>
-            {scenario.id === current.id && <Check size={18} />}
+            {scenario.id === current && <Check size={18} />}
           </button>
         ))}
       </div>

@@ -1,8 +1,12 @@
 import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { preview, type PreviewServer } from 'vite'
 import { apiErrorSchema, healthResponseSchema } from '../shared/api'
+import { localDatabaseId } from '../cloudflare.config'
+import { createLocalD1 } from '../scripts/local-d1'
+import { prepareTestDatabase } from './database'
 
 const received = { title: 'Заявка получена', count: 0, total: null }
 const matching = { title: 'Подбираем товары', count: 3, total: '50 184 ₽' }
@@ -10,12 +14,21 @@ const partial = { title: 'Часть предложения готова', count
 
 // Каждый процесс Playwright запускает собранный Worker и сайт на свободном порту.
 let server: PreviewServer
-test.beforeAll(async () => {
+test.beforeAll(async ({}, testInfo) => {
+  const dir = join(testInfo.project.outputDir, `d1-${testInfo.workerIndex}`)
+  const runtime = createLocalD1(localDatabaseId, join(dir, 'v3'))
+  try {
+    await prepareTestDatabase(runtime)
+  } finally {
+    await runtime.dispose()
+  }
+  process.env.PLAYWRIGHT_D1_DIR = dir
   server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
 })
 
 test.afterAll(async () => {
   await server?.close()
+  delete process.env.PLAYWRIGHT_D1_DIR
 })
 
 test.beforeEach(async ({ page }) => {
@@ -23,20 +36,35 @@ test.beforeEach(async ({ page }) => {
   if (!url) throw new Error('Не удалось получить адрес локальной сборки')
   await page.goto(url)
   await expect(page.getByRole('heading', { name: 'Заявка № 853933' })).toBeVisible()
+  await expect(page.locator('[aria-current="step"] h2')).toHaveText(partial.title)
   await page.evaluate(() => document.fonts.ready)
 })
 
-test.afterEach(async ({ page }) => {
-  const errors = (await page.consoleMessages()).filter(message => message.type() === 'error')
+test.afterEach(async ({ page }, testInfo) => {
+  const expect503 = testInfo.tags.includes('@expected-503')
+  const errors = (await page.consoleMessages()).filter(message => {
+    if (message.type() !== 'error') return false
+    return !(expect503 && message.location().url.includes('/api/orders/853933') && message.text().includes('503'))
+  })
   expect(errors.map(message => message.text())).toEqual([])
   expect(await page.pageErrors()).toEqual([])
 })
 
-async function selectScenario(page: Page, title: string) {
+async function chooseScenario(page: Page, title: string) {
   await page.getByRole('button', { name: 'Демо' }).click()
   const options = page.getByRole('group', { name: 'Состояние заявки' })
   await options.getByRole('button', { name: title }).click()
   await expect(options).toBeHidden()
+}
+
+async function selectScenario(page: Page, title: string) {
+  await chooseScenario(page, title)
+  await expect(page.locator('[aria-current="step"] h2')).toHaveText(title)
+}
+
+async function audit(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map(rule => [rule.id, rule.nodes.map(node => node.target)])).toEqual([])
 }
 
 test('кабинет и API работают на одном адресе, неизвестный маршрут API возвращает JSON', async ({ page }) => {
@@ -94,10 +122,67 @@ test('счёт скачивается с клавиатуры и побайтн�
   const waiting = page.waitForEvent('download')
   await page.getByRole('link', { name: 'Скачать счёт PDF' }).press('Enter')
   const download = await waiting
+  expect(new URL(download.url()).pathname).toBe('/api/orders/853933/invoice.pdf')
   expect(download.suggestedFilename()).toBe('invoice-demo.pdf')
   const original = await readFile('materials/invoice-demo.pdf')
   const actual = await readFile(await download.path())
   expect(actual.equals(original)).toBe(true)
+})
+
+test('запоздалый ответ не заменяет новый выбор и не возвращает предыдущий счёт', async ({ page }) => {
+  let release!: () => void
+  const blocked = new Promise<void>(resolve => { release = resolve })
+  const matchingRequest = /\/api\/orders\/853933\?scenario=matching$/
+  await page.route(matchingRequest, async route => {
+    const response = await route.fetch()
+    await blocked
+    await route.fulfill({ response })
+  })
+  const canceled = page.waitForEvent('requestfailed', request => matchingRequest.test(request.url()))
+  try {
+    await chooseScenario(page, matching.title)
+    await expect(page.getByText('Загружаем заявку…')).toBeVisible()
+    await expect(page.locator('.invoice-download')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Распечатать заявку' })).toBeDisabled()
+    await audit(page)
+    await selectScenario(page, received.title)
+  } finally {
+    release()
+  }
+  await canceled
+  await expect(page.getByText('Ещё не рассчитана')).toBeVisible()
+  await expect(page.locator('.invoice-download')).toHaveCount(0)
+})
+
+test('после ошибки API можно повторить загрузку выбранного состояния', { tag: '@expected-503' }, async ({ page }) => {
+  await page.route(/\/api\/orders\/853933\?scenario=matching$/, route => route.fulfill({
+    status: 503,
+    json: { error: { code: 'ORDER_UNAVAILABLE', message: 'Данные временно недоступны' } },
+  }), { times: 1 })
+  await chooseScenario(page, matching.title)
+  await expect(page.getByRole('alert')).toHaveText('Не удалось загрузить заявку')
+  await expect(page.locator('.invoice-download')).toHaveCount(0)
+  await expect(page.locator('tbody')).toHaveCount(0)
+  await audit(page)
+  await page.getByRole('button', { name: 'Повторить' }).press('Enter')
+  await expect(page.locator('.estimate-price strong')).toHaveText(matching.total)
+  await expect(page.locator('.invoice-download')).toHaveCount(0)
+})
+
+test('два посетителя независимо выбирают состояния, обновление открывает исходную заявку', async ({ page, browser }) => {
+  const other = await browser.newPage({ viewport: page.viewportSize() })
+  try {
+    await selectScenario(page, received.title)
+    await other.goto(page.url())
+    await expect(other.locator('.estimate-price strong')).toHaveText(partial.total)
+    await selectScenario(other, matching.title)
+    await expect(page.locator('[aria-current="step"] h2')).toHaveText(received.title)
+    await page.reload()
+    await expect(page.locator('.estimate-price strong')).toHaveText(partial.total)
+    await expect(other.locator('.estimate-price strong')).toHaveText(matching.total)
+  } finally {
+    await other.close()
+  }
 })
 
 test('клавиатура открывает реквизиты и демо, фокус возвращается к кнопкам', async ({ page }) => {
@@ -147,19 +232,15 @@ test('поиск и фильтры сбрасываются без потери 
 })
 
 test('axe проверяет доступность трёх состояний, меню и реквизитов', async ({ page }) => {
-  async function audit() {
-    const { violations } = await new AxeBuilder({ page }).analyze()
-    expect(violations.map(rule => [rule.id, rule.nodes.map(node => node.target)])).toEqual([])
-  }
-  await audit()
+  await audit(page)
   await page.getByRole('button', { name: /Плательщик/ }).click()
-  await audit()
+  await audit(page)
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Демо' }).click()
-  await audit()
+  await audit(page)
   await page.keyboard.press('Escape')
   for (const state of [received, matching]) {
     await selectScenario(page, state.title)
-    await audit()
+    await audit(page)
   }
 })
