@@ -1,21 +1,16 @@
 import { httpServerHandler } from 'cloudflare:node'
-import express from 'express'
-import type { ApiError, HealthResponse } from '../shared/api'
+import { env } from 'cloudflare:workers'
+import { Buffer } from 'node:buffer'
+import { drizzle } from 'drizzle-orm/d1'
+import invoiceData from '../materials/invoice-demo.pdf?inline'
+import { createApi } from './api'
 
-const app = express()
-app.disable('x-powered-by')
+const invoicePdf = Buffer.from(invoiceData.slice(invoiceData.indexOf(',') + 1), 'base64')
+const app = createApi(drizzle(env.DB), invoicePdf)
 
-app.get('/api/health', (_request, response) => {
-  response.set('Cache-Control', 'no-store').json({ status: 'ok' } satisfies HealthResponse)
-})
-
-app.use((_request, response) => {
-  response.status(404).json({
-    error: { code: 'NOT_FOUND', message: 'Ресурс не найден' },
-  } satisfies ApiError)
-})
-
-// Этот порт связывает Express с адаптером Workers внутри одного процесса.
-const port = 3000
-app.listen(port)
-export default httpServerHandler({ port })
+// Workers резервирует внутренний порт. При перезагрузке Vite старый ещё может быть занят.
+const server = app.listen(0)
+const address = server.address()
+if (!address || typeof address === 'string') throw new Error('Express не получил порт Workers')
+import.meta.hot?.dispose(() => { server.close() })
+export default httpServerHandler({ port: address.port })
