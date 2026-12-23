@@ -2,12 +2,13 @@ import { readFile } from 'node:fs/promises'
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { preview, type PreviewServer } from 'vite'
+import { apiErrorSchema, healthResponseSchema } from '../shared/api'
 
 const received = { title: 'Заявка получена', count: 0, total: null }
 const matching = { title: 'Подбираем товары', count: 3, total: '50 184 ₽' }
 const partial = { title: 'Часть предложения готова', count: 9, total: '131 786 ₽' }
 
-// Каждый процесс Playwright обслуживает dist на свободном локальном порту.
+// Каждый процесс Playwright запускает собранный Worker и сайт на свободном порту.
 let server: PreviewServer
 test.beforeAll(async () => {
   server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
@@ -37,6 +38,19 @@ async function selectScenario(page: Page, title: string) {
   await options.getByRole('button', { name: title }).click()
   await expect(options).toBeHidden()
 }
+
+test('кабинет и API работают на одном адресе, неизвестный маршрут API возвращает JSON', async ({ page }) => {
+  const { origin } = new URL(page.url())
+  const health = await page.request.get(`${origin}/api/health`)
+  expect(health.status()).toBe(200)
+  expect(health.headers()['content-type']).toContain('application/json')
+  expect(healthResponseSchema.parse(await health.json()).status).toBe('ok')
+
+  const missing = await page.request.get(`${origin}/api/unknown`, { headers: { Accept: 'text/html' } })
+  expect(missing.status()).toBe(404)
+  expect(missing.headers()['content-type']).toContain('application/json')
+  expect(apiErrorSchema.parse(await missing.json()).error.code).toBe('NOT_FOUND')
+})
 
 test('заявка меняется без перезагрузки и не показывает данные из другого состояния', async ({ page }) => {
   const initialLoad = await page.evaluate(() => performance.timeOrigin)
