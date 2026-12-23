@@ -11,5 +11,5 @@ export const processingSteps = [
   { id: 'received', done: statusTitles.received },
   { id: 'matching', done: 'Подбор начат', upcoming: 'Начнём подбор товаров' },
   { id: 'partial', done: statusTitles.partial, upcoming: 'Выставим счёт' },
-  { id: 'complete', upcoming: 'Завершим подбор' },
+  { id: 'complete', upcoming: statusTitles.complete },
 ] satisfies { id: keyof typeof statusTitles, done?: string, upcoming?: string }[]
