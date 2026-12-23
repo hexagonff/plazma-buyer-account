@@ -9,6 +9,8 @@
     "dev": "vite",
     "db:migrate:local": "cf d1 migrations apply 00000000-0000-4000-8000-000000853933 --local",
     "db:seed:local": "node scripts/seed-local.ts",
+    "db:setup:demo": "node scripts/demo.ts setup",
+    "deploy:demo": "node scripts/demo.ts deploy",
     "typecheck": "cf workers types && tsc --noEmit && tsc -p server/tsconfig.json",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",

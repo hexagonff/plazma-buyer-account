@@ -1,9 +1,10 @@
 import { eq } from 'drizzle-orm'
 import type { DrizzleD1Database } from 'drizzle-orm/d1'
+import type { SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy'
 import { invoices, orderItems, orders, payers } from '../server/schema.ts'
 import { readFixture } from './fixture.ts'
 
-export async function seed(db: DrizzleD1Database) {
+export async function seed(db: DrizzleD1Database | SqliteRemoteDatabase) {
   const { number, currency, payer, items, invoice, paymentStatus } = readFixture()
   const payerId = 1
   const rows = items.map(({ id, clientName, quantity, unit, supplierName, supplierSku, unitPriceKopecks, shippingEta }) => ({
