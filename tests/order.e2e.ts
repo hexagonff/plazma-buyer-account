@@ -9,8 +9,8 @@ import { createLocalD1 } from '../scripts/local-d1'
 import { prepareTestDatabase } from './database'
 
 const received = { title: 'Заявка получена', count: 0, total: null }
-const matching = { title: 'Подбираем товары', count: 3, total: '50 184 ₽' }
-const partial = { title: 'Часть предложения готова', count: 9, total: '131 786 ₽' }
+const matching = { title: 'Подбираем товары и готовим счёт', count: 3, total: '50 184 ₽' }
+const partial = { title: 'Выставили счёт на часть заявки', count: 9, total: '131 786 ₽' }
 
 // Каждый процесс Playwright запускает собранный Worker и сайт на свободном порту.
 let server: PreviewServer
@@ -97,6 +97,8 @@ test('заявка меняется без перезагрузки и не по
     await expect(rows.last()).toContainText('Тройник DN160/110 45°')
     await expect(rows.last()).toContainText('4 шт.')
     await expect(download).toHaveCount(state === partial ? 1 : 0)
+    await expect(page.getByRole('heading', { name: 'Счёт ещё не выставлен' })).toHaveCount(state === partial ? 0 : 1)
+    if (state === matching) await expect(page.locator('.upcoming').first()).toContainText('Выставим счёт')
     await expect(page.getByText('Не оплачен', { exact: true })).toHaveCount(state === partial ? 1 : 0)
     if (state.total) {
       await expect(page.locator('.estimate-price strong')).toHaveText(state.total)
@@ -114,6 +116,29 @@ test('заявка меняется без перезагрузки и не по
     )
     expect(clipped).toEqual([])
   }
+})
+
+test('при тех же девяти предложениях статус меняется после выставления счёта', async ({ page }) => {
+  const heading = page.locator('[aria-current="step"] h2')
+  const count = page.getByText('Подобрано 9 из 10 позиций', { exact: true })
+  const download = page.getByRole('link', { name: 'Скачать счёт PDF' })
+  await page.route(/\/api\/orders\/853933\?scenario=partial$/, async route => {
+    const response = await route.fetch()
+    const order = await response.json()
+    await route.fulfill({
+      response,
+      json: { ...order, processingStatus: 'matching', invoice: null, paymentStatus: null },
+    })
+  }, { times: 1 })
+
+  await page.reload()
+  await expect(heading).toHaveText(matching.title)
+  await expect(count).toBeVisible()
+  await expect(download).toHaveCount(0)
+  await page.reload()
+  await expect(heading).toHaveText(partial.title)
+  await expect(count).toBeVisible()
+  await expect(download).toBeVisible()
 })
 
 test('счёт скачивается с клавиатуры и побайтно совпадает с исходным PDF', async ({ page }) => {

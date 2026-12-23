@@ -10,8 +10,6 @@ interface OverviewProps {
   onShowItems: (status: OrderItem['status']) => void
 }
 
-const steps = processingSteps.map(id => ({ id, title: statusTitles[id] }))
-
 function CurrentStep({ order, onShowItems }: OverviewProps) {
   const { items, processedCount, totalCount } = order
   const pending = items.find(item => item.status === 'pending')
@@ -33,7 +31,7 @@ function CurrentStep({ order, onShowItems }: OverviewProps) {
           <>Можно изучить <a href="#positions" onClick={() => onShowItems('matched')}>первые предложения</a>.</>
         )}
         {order.processingStatus === 'partial' && pending && (
-          <>Подбираем{' '}
+          <>Ещё подбираем{' '}
             <a href="#positions" onClick={() => onShowItems('pending')}>
               {pending.clientName.charAt(0).toLowerCase() + pending.clientName.slice(1)}
             </a>.
@@ -48,12 +46,12 @@ function CurrentStep({ order, onShowItems }: OverviewProps) {
 }
 
 function Processing({ order, onShowItems }: OverviewProps) {
-  const currentIndex = steps.findIndex(step => step.id === order.processingStatus)
+  const currentIndex = processingSteps.findIndex(step => step.id === order.processingStatus)
   return (
     <div className="processing">
       <img className="blueprint" src={fitting} alt="" />
       <ol className="steps" aria-label="Ход обработки заявки">
-        {steps.map((step, index) => {
+        {processingSteps.map((step, index) => {
           const done = index < currentIndex
           const active = index === currentIndex
           return (
@@ -68,7 +66,7 @@ function Processing({ order, onShowItems }: OverviewProps) {
               ) : (
                 <>
                   {done && <span className="visually-hidden">Пройдено. </span>}
-                  {done && step.id === 'matching' ? 'Подбор начат' : step.title}
+                  {done ? step.done : step.upcoming}
                   {index === currentIndex + 1 && <span className="next-label">Далее</span>}
                 </>
               )}
@@ -117,7 +115,7 @@ function Estimate({ order }: { order: OrderResponse }) {
         <div className="invoice invoice-waiting">
           <FileClock size={23} />
           <div>
-            <h3>{order.processingStatus === 'received' ? 'Счёт ещё не выставлен' : 'Готовим счёт'}</h3>
+            <h3>Счёт ещё не выставлен</h3>
             <p>Когда счёт будет готов, его можно будет скачать здесь.</p>
           </div>
         </div>
