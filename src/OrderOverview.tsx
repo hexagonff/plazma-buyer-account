@@ -1,7 +1,7 @@
 import { Check, Download, FileClock } from 'lucide-react'
 import fitting from './assets/fitting.svg'
 import { formatMoney, priceScope } from './format'
-import type { OrderItem } from './order'
+import type { OrderItem } from '../shared/order'
 import { scenarios, type Scenario } from './scenarios'
 
 interface OverviewProps {

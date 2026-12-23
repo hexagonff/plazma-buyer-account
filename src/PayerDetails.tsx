@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Building2, Check, ChevronDown, Copy, X } from 'lucide-react'
-import type { Payer } from './order'
+import type { Payer } from '../shared/order'
 
 interface CopyButtonProps {
   text: string

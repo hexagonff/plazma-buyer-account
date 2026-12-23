@@ -4,5 +4,5 @@
     "lib": ["ES2022"],
     "types": ["node"]
   },
-  "include": ["./**/*.ts", "../shared", "../cloudflare.config.ts", "../.cloudflare/types/index.d.ts"]
+  "include": ["./**/*.ts", "../scripts", "../shared", "../cloudflare.config.ts", "../.cloudflare/types/index.d.ts"]
 }

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { summarizeItems, type OrderItem } from '../src/order'
+import { summarizeItems, type OrderItem } from '../shared/order'
 
 const matched = {
   id: 1,

@@ -1,6 +1,6 @@
 import source from '../materials/order.json'
 import invoiceUrl from '../materials/invoice-demo.pdf?url'
-import { summarizeItems, type Order, type OrderItem } from './order'
+import { payerSchema, summarizeItems, type OrderItem } from '../shared/order'
 
 function readItem(item: (typeof source.items)[number]): OrderItem {
   if (
@@ -26,7 +26,7 @@ function readItem(item: (typeof source.items)[number]): OrderItem {
   throw new Error(`Данные предложения не соответствуют статусу позиции № ${item.id}`)
 }
 
-function readOrder(): Order {
+function readOrder() {
   const { currency, paymentStatus } = source
   if (currency !== 'RUB' || (paymentStatus !== 'unpaid' && paymentStatus !== 'paid')) {
     throw new Error('Неизвестная валюта или статус оплаты заявки')
@@ -44,7 +44,7 @@ function readOrder(): Order {
 
   // Vite добавляет PDF в сборку и формирует путь относительно места публикации.
   const invoice = { ...source.invoice, url: invoiceUrl }
-  return { ...source, ...summary, items, currency, paymentStatus, invoice }
+  return { ...source, ...summary, payer: payerSchema.parse(source.payer), items, currency, paymentStatus, invoice }
 }
 
 export const order = readOrder()

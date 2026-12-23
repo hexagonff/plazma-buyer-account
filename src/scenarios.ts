@@ -1,5 +1,5 @@
 import { order } from './data'
-import { summarizeItems, type OrderItem } from './order'
+import { summarizeItems, type OrderItem } from '../shared/order'
 
 // В ранних состояниях оставляем исходный запрос, скрывая ещё не подобранные товары.
 function beforeInvoice(matchedCount: number) {

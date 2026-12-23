@@ -1,7 +1,7 @@
 import { ArrowRight, Clock3, Search, SearchX, Truck, X } from 'lucide-react'
 import { useRef } from 'react'
 import { formatMoney, priceScope } from './format'
-import type { OrderItem, Proposal } from './order'
+import type { OrderItem, Proposal } from '../shared/order'
 import products from './assets/products.svg?no-inline'
 
 export interface Filters {
